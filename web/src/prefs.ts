@@ -5,7 +5,8 @@ import type { MassUnit } from './domain/types'
 interface Prefs {
   unit: MassUnit
   defaultRest: number
-  rest?: { endsAt: number; duration: number }
+  /** `setId` is the set whose completion started this rest, so unchecking it can cancel it. */
+  rest?: { endsAt: number; duration: number; setId?: string }
 }
 
 const KEY = 'setbook.prefs'
@@ -49,11 +50,18 @@ export function usePrefs(): Prefs {
 }
 
 /** Stored as an end timestamp so the countdown stays right across reloads. */
-export function startRest(seconds: number) {
-  setPrefs({ rest: { endsAt: Date.now() + seconds * 1000, duration: seconds } })
+export function startRest(seconds: number, setId?: string) {
+  setPrefs({ rest: { endsAt: Date.now() + seconds * 1000, duration: seconds, setId } })
 }
-export function adjustRest(seconds: number) {
-  if (prefs.rest) setPrefs({ rest: { endsAt: prefs.rest.endsAt + seconds * 1000, duration: Math.max(1, prefs.rest.duration + seconds) } })
+/** Adds or removes time. Once the rest is over, adding starts a fresh countdown from now. */
+export function adjustRest(seconds: number, now = Date.now()) {
+  const rest = prefs.rest
+  if (!rest) return
+  if (rest.endsAt <= now) {
+    if (seconds > 0) setPrefs({ rest: { endsAt: now + seconds * 1000, duration: seconds, setId: rest.setId } })
+    return
+  }
+  setPrefs({ rest: { ...rest, endsAt: rest.endsAt + seconds * 1000, duration: Math.max(1, rest.duration + seconds) } })
 }
 export function clearRest() {
   setPrefs({ rest: undefined })

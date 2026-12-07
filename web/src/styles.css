@@ -133,6 +133,9 @@ a { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; align-items: center; gap: 12px; }
 .spacer { flex: 1; min-width: 0; }
+/* Side-by-side choice buttons that share the width and stack on narrow screens instead of overflowing. */
+.row.choices { flex-wrap: wrap; gap: 10px; }
+.row.choices > * { flex: 1 1 140px; }
 
 /* Surfaces */
 .card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-card); padding: 16px; }

@@ -75,12 +75,16 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
     const exercise = session.exercises[ei]!
     const set = exercise.sets[si]!
     tap()
-    if (set.completedAt) return updateExercise(ei, { ...exercise, sets: exercise.sets.map((s, i) => (i === si ? strip({ ...s, completedAt: undefined }) : s)) })
+    if (set.completedAt) {
+      // Unchecking the set that started the current rest cancels that rest.
+      if (!editing && rest?.setId === set.id) clearRest()
+      return updateExercise(ei, { ...exercise, sets: exercise.sets.map((s, i) => (i === si ? strip({ ...s, completedAt: undefined }) : s)) })
+    }
     const result = completeSet(exercise, si, counterpart(previous[ei], exercise.sets, si))
     if (typeof result === 'string') return setRejected({ set: set.id, message: result })
     setRejected(undefined)
     updateExercise(ei, result)
-    if (!editing && exercise.restSeconds) startRest(exercise.restSeconds)
+    if (!editing && exercise.restSeconds) startRest(exercise.restSeconds, set.id)
   }
 
   const requestFinish = () => {
