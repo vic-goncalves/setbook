@@ -14,6 +14,8 @@ const HOLD_MS = 420
 const SLOP = 8 // px a finger may wander before the hold counts as a scroll instead
 
 export interface HoldProps {
+  /** Spread on a grip (⋮⋮) in the head: pressing it starts the drag at once, no hold. */
+  grip: { onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void; onContextMenu: (e: { preventDefault: () => void }) => void }
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void
   onPointerMove: (e: ReactPointerEvent<HTMLElement>) => void
   onPointerUp: () => void
@@ -32,10 +34,13 @@ interface Drag {
   gap?: number
 }
 
-export function Reorderable<T>({ items, keyOf, onReorder, children }: {
+export function Reorderable<T>({ items, keyOf, onReorder, arranging = false, onDone, children }: {
   items: T[]
   keyOf: (item: T) => string
   onReorder: (from: number, to: number) => void
+  /** Stay collapsed for several moves (from a "Reorder" menu item) until Done. */
+  arranging?: boolean
+  onDone?: () => void
   /** Render an item; spread `hold` on its head (the part marked `className="reorder-head"`). */
   children: (item: T, index: number, hold: HoldProps) => ReactNode
 }) {
@@ -50,20 +55,31 @@ export function Reorderable<T>({ items, keyOf, onReorder, children }: {
     pending.current = undefined
   }
 
+  const start = (index: number, y: number) => {
+    cancelHold()
+    tap()
+    setDrag({ from: index, to: index, startY: y, y })
+  }
+
   const holdProps = (index: number): HoldProps => ({
+    grip: {
+      onPointerDown: (e) => {
+        if (items.length < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return
+        e.stopPropagation()
+        start(index, e.clientY)
+      },
+      onContextMenu: (e) => e.preventDefault(),
+    },
     onPointerDown: (e) => {
       if (items.length < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return
       if ((e.target as HTMLElement).closest('button, select, input, textarea, a')) return
+      if (arranging) return start(index, e.clientY) // already collapsed: no need to hold
       cancelHold()
       const { clientX: x, clientY: y } = e
       pending.current = {
         x,
         y,
-        timer: setTimeout(() => {
-          pending.current = undefined
-          tap()
-          setDrag({ from: index, to: index, startY: y, y })
-        }, HOLD_MS),
+        timer: setTimeout(() => start(index, y), HOLD_MS),
       }
     },
     onPointerMove: (e) => {
@@ -144,7 +160,13 @@ export function Reorderable<T>({ items, keyOf, onReorder, children }: {
   }
 
   return (
-    <div className={`reorder${drag ? ' reordering' : ''}`}>
+    <div className={`reorder${drag || arranging ? ' reordering' : ''}${arranging ? ' arranging' : ''}`}>
+      {arranging && (
+        <div className="reorder-bar">
+          <span>Drag to reorder</span>
+          <button className="pill" onClick={onDone}>Done</button>
+        </div>
+      )}
       {items.map((item, i) => (
         <div
           key={keyOf(item)}

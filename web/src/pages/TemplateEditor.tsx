@@ -26,6 +26,7 @@ export function TemplateEditor({ id }: { id: string }) {
   const [invalid, setInvalid] = useState<Set<string>>(new Set())
   const [discarding, setDiscarding] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [arranging, setArranging] = useState(false)
   const changed = JSON.stringify(draft) !== JSON.stringify(existing)
   const canSave = draft.name.trim().length > 0 && invalid.size === 0 && (!existing || changed)
 
@@ -33,12 +34,6 @@ export function TemplateEditor({ id }: { id: string }) {
 
   const update = (index: number, change: (e: TemplateExercise) => TemplateExercise) =>
     setDraft({ ...draft, exercises: draft.exercises.map((e, i) => (i === index ? change(e) : e)) })
-  const move = (index: number, by: number) => {
-    const next = [...draft.exercises]
-    const [item] = next.splice(index, 1)
-    next.splice(index + by, 0, item!)
-    setDraft({ ...draft, exercises: next })
-  }
   const save = () => {
     store.save('template', { ...draft, name: draft.name.trim(), revision: existing ? existing.revision + 1 : 1, updatedAt: nowIso() })
     navigate('/train')
@@ -56,7 +51,8 @@ export function TemplateEditor({ id }: { id: string }) {
       <textarea className="bare subtle" style={{ marginTop: 8, resize: 'none' }} rows={1} placeholder="Notes" value={draft.notes ?? ''}
         onChange={(e) => setDraft(strip({ ...draft, notes: e.target.value || undefined }))} aria-label="Template notes" />
 
-      <Reorderable items={draft.exercises} keyOf={(x) => x.id} onReorder={(from, to) => setDraft({ ...draft, exercises: moveItem(draft.exercises, from, to) })}>
+      <Reorderable items={draft.exercises} keyOf={(x) => x.id} arranging={arranging} onDone={() => setArranging(false)}
+        onReorder={(from, to) => setDraft({ ...draft, exercises: moveItem(draft.exercises, from, to) })}>
         {(exercise, index, hold) => (
           <TemplateExerciseBlock
             exercise={exercise}
@@ -67,7 +63,7 @@ export function TemplateEditor({ id }: { id: string }) {
             measurement={data.exerciseById.get(exercise.exerciseId.toUpperCase())?.measurement ?? { type: 'bodyweight_reps' }}
             unit={unit}
             onChange={(next) => update(index, () => next)}
-            onMove={(by) => move(index, by)}
+            onArrange={() => setArranging(true)}
             onRemove={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}
             onValidity={(setId, valid) => {
               const next = new Set(invalid)
@@ -100,9 +96,9 @@ export function TemplateEditor({ id }: { id: string }) {
   )
 }
 
-function TemplateExerciseBlock({ exercise, index, count, hold, name, measurement, unit, onChange, onMove, onRemove, onValidity }: {
+function TemplateExerciseBlock({ exercise, count, hold, name, measurement, unit, onChange, onArrange, onRemove, onValidity }: {
   exercise: TemplateExercise; index: number; count: number; hold: HoldProps; name: string; measurement: Measurement; unit: 'kg' | 'lb'
-  onChange: (e: TemplateExercise) => void; onMove: (by: number) => void; onRemove: () => void; onValidity: (setId: string, valid: boolean) => void
+  onChange: (e: TemplateExercise) => void; onArrange: () => void; onRemove: () => void; onValidity: (setId: string, valid: boolean) => void
 }) {
   const [menu, setMenu] = useState(false)
   const [addingNote, setAddingNote] = useState(false)
@@ -114,6 +110,7 @@ function TemplateExerciseBlock({ exercise, index, count, hold, name, measurement
   return (
     <section className="section">
       <div className="row reorder-head" style={{ alignItems: 'flex-start' }} {...hold}>
+        <span className="reorder-grip" {...hold.grip} aria-hidden="true"><Icon name="grip" size={18} stroke={3.2} /></span>
         <strong className="spacer" style={{ fontSize: 17, paddingTop: 6 }}>{name}</strong>
         <select className="select reorder-extra" value={exercise.restSeconds ?? 0} aria-label={`Rest timer for ${name}`}
           onChange={(e) => onChange(strip({ ...exercise, restSeconds: Number(e.target.value) || undefined }))}>
@@ -159,8 +156,7 @@ function TemplateExerciseBlock({ exercise, index, count, hold, name, measurement
       {menu && (
         <ActionSheet title={name} onClose={() => setMenu(false)} actions={[
           ...(exercise.notes === undefined ? [{ label: 'Add note', run: () => setAddingNote(true) }] : []),
-          ...(index > 0 ? [{ label: 'Move up', run: () => onMove(-1) }] : []),
-          ...(index < count - 1 ? [{ label: 'Move down', run: () => onMove(1) }] : []),
+          ...(count > 1 ? [{ label: 'Reorder exercises', run: onArrange }] : []),
           { label: 'Remove exercise', run: onRemove, danger: true },
         ]} />
       )}

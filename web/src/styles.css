@@ -552,11 +552,15 @@ input[switch] { accent-color: var(--done); width: 51px; height: 31px; flex: none
    the head when the list opens back up (iOS could leave a ghost of a scaled, shadowed head). */
 .reordering .reorder-head { align-items: center !important; min-height: 52px; padding: 10px 14px; }
 .reordering .reorder-head strong, .reordering .reorder-head .spacer > div { padding-top: 0 !important; }
-/* A grip on the right of each collapsed row. */
-.reordering .reorder-head::after {
-  content: ''; flex: none; width: 18px; height: 10px; opacity: 0.45;
-  background: linear-gradient(var(--ink-2), var(--ink-2)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--ink-2), var(--ink-2)) 0 4px / 100% 2px no-repeat, linear-gradient(var(--ink-2), var(--ink-2)) 0 8px / 100% 2px no-repeat;
+/* The grip (⋮⋮) beside each exercise name: drag starts on press, no hold needed. */
+.reorder-grip {
+  flex: none; display: grid; place-items: center; width: 28px; height: 34px; margin: 0 -6px 0 -8px;
+  color: var(--ink-3); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none;
 }
+.reorder-grip:active { color: var(--ink); }
+.reordering .reorder-grip { height: 32px; color: var(--ink-2); }
+.arranging .reorder-head { touch-action: none; cursor: grab; }
+.reorder-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px 4px 4px; font-size: 15px; color: var(--ink-2); }
 .reordering .reorder-item.lifted { position: relative; z-index: 5; transition: none; background: var(--raised); border-color: #3a3a40; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); }
 
 /* History: every month in one list; the month you're in stays pinned at the top. */

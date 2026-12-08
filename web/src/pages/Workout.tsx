@@ -46,6 +46,7 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
   const [picking, setPicking] = useState(false)
   const [rejected, setRejected] = useState<{ set: string; message: string }>()
   const [dialog, setDialog] = useState<'incomplete' | 'nothing' | 'discard' | 'finish' | { remove: number }>()
+  const [arranging, setArranging] = useState(false)
 
   const previous = useMemo(() => {
     const seen = new Map<string, number>()
@@ -94,12 +95,6 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
     else setDialog('finish')
   }
 
-  const moveExercise = (index: number, by: number) => {
-    const next = [...session.exercises]
-    const [item] = next.splice(index, 1)
-    next.splice(index + by, 0, item!)
-    write({ ...session, exercises: next })
-  }
 
   return (
     <>
@@ -143,13 +138,14 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
       <textarea className="bare small subtle" style={{ marginTop: 10, resize: 'none' }} rows={1} placeholder="Add a note" value={session.notes ?? ''}
         onChange={(e) => write(strip({ ...session, notes: e.target.value || undefined }))} aria-label="Workout notes" />
 
-      <Reorderable items={session.exercises} keyOf={(x) => x.id} onReorder={(from, to) => write({ ...session, exercises: moveItem(session.exercises, from, to) })}>
+      <Reorderable items={session.exercises} keyOf={(x) => x.id} arranging={arranging} onDone={() => setArranging(false)}
+        onReorder={(from, to) => write({ ...session, exercises: moveItem(session.exercises, from, to) })}>
         {(exercise, ei, hold) => (
           <ExerciseBlock exercise={exercise} index={ei} count={session.exercises.length} unit={unit} editing={editing} hold={hold}
             previous={previous[ei]} rejected={rejected}
             onChange={(next) => updateExercise(ei, next)}
             onComplete={(si) => toggleComplete(ei, si)}
-            onMove={(by) => moveExercise(ei, by)}
+            onArrange={() => setArranging(true)}
             onRemove={() => (exercise.sets.some((s) => s.completedAt) ? setDialog({ remove: ei }) : write({ ...session, exercises: session.exercises.filter((_, i) => i !== ei) }))}
           />
         )}
@@ -186,10 +182,10 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
   )
 }
 
-function ExerciseBlock({ exercise, index, count, unit, editing, hold, previous, rejected, onChange, onComplete, onMove, onRemove }: {
+function ExerciseBlock({ exercise, count, unit, editing, hold, previous, rejected, onChange, onComplete, onArrange, onRemove }: {
   exercise: WorkoutExercise; index: number; count: number; unit: MassUnit; editing: boolean; hold: HoldProps
   previous: ReturnType<typeof previousPerformance>; rejected?: { set: string; message: string }
-  onChange: (e: WorkoutExercise) => void; onComplete: (setIndex: number) => void; onMove: (by: number) => void; onRemove: () => void
+  onChange: (e: WorkoutExercise) => void; onComplete: (setIndex: number) => void; onArrange: () => void; onRemove: () => void
 }) {
   const [menu, setMenu] = useState(false)
   const [addingNote, setAddingNote] = useState(false)
@@ -201,6 +197,7 @@ function ExerciseBlock({ exercise, index, count, unit, editing, hold, previous, 
   return (
     <section style={{ marginTop: 30 }}>
       <div className="row reorder-head" style={{ alignItems: 'flex-start' }} {...hold}>
+        <span className="reorder-grip" {...hold.grip} aria-hidden="true"><Icon name="grip" size={18} stroke={3.2} /></span>
         <div className="spacer">
           <div style={{ fontWeight: 600, fontSize: 17 }}>{exercise.exerciseName}</div>
           <div className="small subtle row reorder-extra" style={{ gap: 8, marginTop: 2 }}>
@@ -220,8 +217,7 @@ function ExerciseBlock({ exercise, index, count, unit, editing, hold, previous, 
       {menu && (
         <ActionSheet title={exercise.exerciseName} onClose={() => setMenu(false)} actions={[
           ...(exercise.notes === undefined ? [{ label: 'Add note', run: () => setAddingNote(true) }] : []),
-          ...(index > 0 ? [{ label: 'Move up', run: () => onMove(-1) }] : []),
-          ...(index < count - 1 ? [{ label: 'Move down', run: () => onMove(1) }] : []),
+          ...(count > 1 ? [{ label: 'Reorder exercises', run: onArrange }] : []),
           { label: 'Remove exercise', run: onRemove, danger: true },
         ]} />
       )}
