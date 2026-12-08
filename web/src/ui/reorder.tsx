@@ -110,7 +110,16 @@ export function Reorderable<T>({ items, keyOf, onReorder, children }: {
       const d = dragRef.current
       setDrag(undefined)
       if (d && d.to !== d.from) onReorder(d.from, d.to)
-      if (d) requestAnimationFrame(() => refs.current[d.to]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+      requestAnimationFrame(() => {
+        // iOS can keep painting a layer that just lost its transform and shadow: give every row
+        // its own layer for one frame, then drop it, so each one repaints clean.
+        const rows = refs.current.filter((el): el is HTMLDivElement => !!el)
+        rows.forEach((el) => { el.style.transform = 'translateZ(0)' })
+        requestAnimationFrame(() => {
+          rows.forEach((el) => { el.style.transform = '' })
+          if (d) refs.current[d.to]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        })
+      })
     }
     const noScroll = (e: TouchEvent) => e.preventDefault()
     window.addEventListener('pointermove', move)
