@@ -14,6 +14,7 @@ import { back, navigate } from '../router'
 import { store, useStore } from '../store'
 import { ActionSheet, Confirm, EmptyState, Sheet, Stat, TitleField, useNow } from '../ui/components'
 import { Icon } from '../ui/icons'
+import { moveItem, Reorderable, type HoldProps } from '../ui/reorder'
 import { ExercisePicker } from './ExercisePicker'
 
 const restOptions = [30, 45, 60, 90, 120, 150, 180, 240, 300]
@@ -138,15 +139,17 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
       <textarea className="bare small subtle" style={{ marginTop: 10, resize: 'none' }} rows={1} placeholder="Add a note" value={session.notes ?? ''}
         onChange={(e) => write(strip({ ...session, notes: e.target.value || undefined }))} aria-label="Workout notes" />
 
-      {session.exercises.map((exercise, ei) => (
-        <ExerciseBlock key={exercise.id} exercise={exercise} index={ei} count={session.exercises.length} unit={unit} editing={editing}
-          previous={previous[ei]} rejected={rejected}
-          onChange={(next) => updateExercise(ei, next)}
-          onComplete={(si) => toggleComplete(ei, si)}
-          onMove={(by) => moveExercise(ei, by)}
-          onRemove={() => (exercise.sets.some((s) => s.completedAt) ? setDialog({ remove: ei }) : write({ ...session, exercises: session.exercises.filter((_, i) => i !== ei) }))}
-        />
-      ))}
+      <Reorderable items={session.exercises} keyOf={(x) => x.id} onReorder={(from, to) => write({ ...session, exercises: moveItem(session.exercises, from, to) })}>
+        {(exercise, ei, hold) => (
+          <ExerciseBlock exercise={exercise} index={ei} count={session.exercises.length} unit={unit} editing={editing} hold={hold}
+            previous={previous[ei]} rejected={rejected}
+            onChange={(next) => updateExercise(ei, next)}
+            onComplete={(si) => toggleComplete(ei, si)}
+            onMove={(by) => moveExercise(ei, by)}
+            onRemove={() => (exercise.sets.some((s) => s.completedAt) ? setDialog({ remove: ei }) : write({ ...session, exercises: session.exercises.filter((_, i) => i !== ei) }))}
+          />
+        )}
+      </Reorderable>
 
       <div className="stack" style={{ marginTop: 32 }}>
         <button className="btn btn-secondary" onClick={() => setPicking(true)}><Icon name="plus" size={16} /> Add exercises</button>
@@ -179,8 +182,8 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
   )
 }
 
-function ExerciseBlock({ exercise, index, count, unit, editing, previous, rejected, onChange, onComplete, onMove, onRemove }: {
-  exercise: WorkoutExercise; index: number; count: number; unit: MassUnit; editing: boolean
+function ExerciseBlock({ exercise, index, count, unit, editing, hold, previous, rejected, onChange, onComplete, onMove, onRemove }: {
+  exercise: WorkoutExercise; index: number; count: number; unit: MassUnit; editing: boolean; hold: HoldProps
   previous: ReturnType<typeof previousPerformance>; rejected?: { set: string; message: string }
   onChange: (e: WorkoutExercise) => void; onComplete: (setIndex: number) => void; onMove: (by: number) => void; onRemove: () => void
 }) {
@@ -193,22 +196,22 @@ function ExerciseBlock({ exercise, index, count, unit, editing, previous, reject
 
   return (
     <section style={{ marginTop: 30 }}>
-      <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className="row reorder-head" style={{ alignItems: 'flex-start' }} {...hold}>
         <div className="spacer">
           <div style={{ fontWeight: 600, fontSize: 17 }}>{exercise.exerciseName}</div>
-          <div className="small subtle row" style={{ gap: 8, marginTop: 2 }}>
+          <div className="small subtle row reorder-extra" style={{ gap: 8, marginTop: 2 }}>
             <span>{previous ? `Last ${relativeDay(previous.date)}` : 'First time'}</span>
             {label && exercise.measurement.loadConvention !== 'total' && <span className="badge">{label}</span>}
           </div>
         </div>
         {!editing && (
-          <select className="select" value={exercise.restSeconds ?? 0} aria-label={`Rest timer for ${exercise.exerciseName}`}
+          <select className="select reorder-extra" value={exercise.restSeconds ?? 0} aria-label={`Rest timer for ${exercise.exerciseName}`}
             onChange={(e) => onChange(strip({ ...exercise, restSeconds: Number(e.target.value) || undefined }))}>
             <option value={0}>Rest off</option>
             {restOptions.map((s) => <option key={s} value={s}>{clock(s)}</option>)}
           </select>
         )}
-        <button className="icon-button" onClick={() => setMenu(true)} aria-label={`Options for ${exercise.exerciseName}`}><Icon name="more" size={22} stroke={3} /></button>
+        <button className="icon-button reorder-extra" onClick={() => setMenu(true)} aria-label={`Options for ${exercise.exerciseName}`}><Icon name="more" size={22} stroke={3} /></button>
       </div>
       {menu && (
         <ActionSheet title={exercise.exerciseName} onClose={() => setMenu(false)} actions={[

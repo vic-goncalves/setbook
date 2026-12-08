@@ -535,3 +535,23 @@ input[switch] { accent-color: var(--done); width: 51px; height: 31px; flex: none
 .tpl-footer { display: flex; justify-content: center; gap: 28px; margin-top: 20px; }
 .tpl-footer button { font-size: 15px; font-weight: 500; color: var(--ink-2); padding: 10px 4px; }
 .tpl-footer .danger { color: var(--danger); }
+
+/* Hold to reorder (ui/reorder.tsx): the list collapses to its heads while one is dragged. */
+.reorder-head { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.reordering { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }
+.reordering .reorder-item { transition: transform 0.2s var(--ease); }
+.reordering .reorder-item > section { margin-top: 0 !important; }
+.reordering .reorder-head ~ * { display: none !important; }
+.reordering .reorder-extra { display: none !important; }
+.reordering .reorder-head {
+  align-items: center !important; min-height: 52px; padding: 10px 14px; border-radius: 14px;
+  background: var(--surface); border: 0.5px solid var(--hairline); transition: transform 0.15s var(--ease), box-shadow 0.15s, background-color 0.15s;
+}
+.reordering .reorder-head strong, .reordering .reorder-head .spacer > div { padding-top: 0 !important; }
+/* A grip on the right of each collapsed row. */
+.reordering .reorder-head::after {
+  content: ''; flex: none; width: 18px; height: 10px; opacity: 0.45;
+  background: linear-gradient(var(--ink-2), var(--ink-2)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--ink-2), var(--ink-2)) 0 4px / 100% 2px no-repeat, linear-gradient(var(--ink-2), var(--ink-2)) 0 8px / 100% 2px no-repeat;
+}
+.reordering .reorder-item.lifted { position: relative; z-index: 5; transition: none; }
+.reordering .lifted .reorder-head { background: var(--raised); border-color: #3a3a40; transform: scale(1.03); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); }

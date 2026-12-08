@@ -9,6 +9,7 @@ import { back, navigate } from '../router'
 import { store, useStore } from '../store'
 import { ActionSheet, Confirm, EmptyState, TitleField } from '../ui/components'
 import { SwipeRow } from '../ui/swipe'
+import { moveItem, Reorderable, type HoldProps } from '../ui/reorder'
 import { Icon } from '../ui/icons'
 import { ExercisePicker } from './ExercisePicker'
 
@@ -55,26 +56,28 @@ export function TemplateEditor({ id }: { id: string }) {
       <textarea className="bare subtle" style={{ marginTop: 8, resize: 'none' }} rows={1} placeholder="Notes" value={draft.notes ?? ''}
         onChange={(e) => setDraft(strip({ ...draft, notes: e.target.value || undefined }))} aria-label="Template notes" />
 
-      {draft.exercises.map((exercise, index) => (
-        <TemplateExerciseBlock
-          key={exercise.id}
-          exercise={exercise}
-          index={index}
-          count={draft.exercises.length}
-          name={data.exerciseById.get(exercise.exerciseId.toUpperCase())?.name ?? 'Exercise'}
-          measurement={data.exerciseById.get(exercise.exerciseId.toUpperCase())?.measurement ?? { type: 'bodyweight_reps' }}
-          unit={unit}
-          onChange={(next) => update(index, () => next)}
-          onMove={(by) => move(index, by)}
-          onRemove={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}
-          onValidity={(setId, valid) => {
-            const next = new Set(invalid)
-            if (valid) next.delete(setId)
-            else next.add(setId)
-            setInvalid(next)
-          }}
-        />
-      ))}
+      <Reorderable items={draft.exercises} keyOf={(x) => x.id} onReorder={(from, to) => setDraft({ ...draft, exercises: moveItem(draft.exercises, from, to) })}>
+        {(exercise, index, hold) => (
+          <TemplateExerciseBlock
+            exercise={exercise}
+            index={index}
+            count={draft.exercises.length}
+            hold={hold}
+            name={data.exerciseById.get(exercise.exerciseId.toUpperCase())?.name ?? 'Exercise'}
+            measurement={data.exerciseById.get(exercise.exerciseId.toUpperCase())?.measurement ?? { type: 'bodyweight_reps' }}
+            unit={unit}
+            onChange={(next) => update(index, () => next)}
+            onMove={(by) => move(index, by)}
+            onRemove={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}
+            onValidity={(setId, valid) => {
+              const next = new Set(invalid)
+              if (valid) next.delete(setId)
+              else next.add(setId)
+              setInvalid(next)
+            }}
+          />
+        )}
+      </Reorderable>
 
       <button className="btn btn-secondary" style={{ marginTop: 28 }} onClick={() => setPicking(true)}><Icon name="plus" size={16} /> Add exercises</button>
       {existing && (
@@ -97,8 +100,8 @@ export function TemplateEditor({ id }: { id: string }) {
   )
 }
 
-function TemplateExerciseBlock({ exercise, index, count, name, measurement, unit, onChange, onMove, onRemove, onValidity }: {
-  exercise: TemplateExercise; index: number; count: number; name: string; measurement: Measurement; unit: 'kg' | 'lb'
+function TemplateExerciseBlock({ exercise, index, count, hold, name, measurement, unit, onChange, onMove, onRemove, onValidity }: {
+  exercise: TemplateExercise; index: number; count: number; hold: HoldProps; name: string; measurement: Measurement; unit: 'kg' | 'lb'
   onChange: (e: TemplateExercise) => void; onMove: (by: number) => void; onRemove: () => void; onValidity: (setId: string, valid: boolean) => void
 }) {
   const [menu, setMenu] = useState(false)
@@ -110,14 +113,14 @@ function TemplateExerciseBlock({ exercise, index, count, name, measurement, unit
   const columns = hasLoad ? '40px 1fr 1fr 96px' : '40px 1fr 1fr'
   return (
     <section className="section">
-      <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className="row reorder-head" style={{ alignItems: 'flex-start' }} {...hold}>
         <strong className="spacer" style={{ fontSize: 17, paddingTop: 6 }}>{name}</strong>
-        <select className="select" value={exercise.restSeconds ?? 0} aria-label={`Rest timer for ${name}`}
+        <select className="select reorder-extra" value={exercise.restSeconds ?? 0} aria-label={`Rest timer for ${name}`}
           onChange={(e) => onChange(strip({ ...exercise, restSeconds: Number(e.target.value) || undefined }))}>
           <option value={0}>Rest off</option>
           {restOptions.map((s) => <option key={s} value={s}>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</option>)}
         </select>
-        <button className="icon-button" onClick={() => setMenu(true)} aria-label={`Options for ${name}`}><Icon name="more" size={22} stroke={3} /></button>
+        <button className="icon-button reorder-extra" onClick={() => setMenu(true)} aria-label={`Options for ${name}`}><Icon name="more" size={22} stroke={3} /></button>
       </div>
       {(exercise.notes !== undefined || addingNote) && (
         <input className="bare small subtle" style={{ marginTop: 6 }} placeholder="Note" value={exercise.notes ?? ''} autoFocus={addingNote}
