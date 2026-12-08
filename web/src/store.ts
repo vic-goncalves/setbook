@@ -38,12 +38,22 @@ const RETRY_DELAY = 15_000
 const POLL_INTERVAL = 30_000
 const SAVE_KEY = 'store'
 
+/** An unsynced record. `force` means the user chose this device's copy: it overwrites the server's. */
+interface DirtyEntry {
+  entity: Entity
+  id: string
+  deleted: boolean
+  force?: boolean
+}
+
+const MAX_FORCE_ATTEMPTS = 5
+
 /** What survives a restart: every record, the pull cursor, unsynced edits and open conflicts. */
 interface Saved {
   userId: string
   cursor: number
   records: Record<Entity, [string, Item][]>
-  dirty: [string, { entity: Entity; id: string; deleted: boolean }][]
+  dirty: [string, DirtyEntry][]
   conflicts: [string, Conflict][]
   /** Pushes whose outcome never reached us. Resent with the same mutation ID so the server replays the result. */
   outstanding?: [string, Mutation][]
@@ -57,7 +67,7 @@ interface Saved {
 class Store {
   private records: Record<Entity, Map<string, Item>> = { exercise: new Map(), template: new Map(), session: new Map(), measurement: new Map() }
   private cursor = 0
-  private dirty = new Map<string, { entity: Entity; id: string; deleted: boolean }>()
+  private dirty = new Map<string, DirtyEntry>()
   private inFlight = new Set<string>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private conflicts = new Map<string, Conflict>()
@@ -212,7 +222,7 @@ class Store {
     const item = map.get(conflict.id)
     if (keepMine) {
       if (item) map.set(conflict.id, { ...item, revision: conflict.server?.revision ?? item.revision })
-      this.markDirty(conflict.entity, conflict.id, item?.body === undefined)
+      this.markDirty(conflict.entity, conflict.id, item?.body === undefined, true)
     } else if (conflict.reason === 'active_exists') {
       // `server` is the other device's workout, not this one: drop this device's copy and re-pull
       // so whatever the server holds for this ID (if anything) comes back.
@@ -230,9 +240,10 @@ class Store {
     }
   }
 
-  private markDirty(entity: Entity, id: string, deleted: boolean) {
+  private markDirty(entity: Entity, id: string, deleted: boolean, force?: boolean) {
     const key = `${entity}/${id}`
-    this.dirty.set(key, { entity, id, deleted })
+    // A forced write stays forced if more edits arrive before it is sent.
+    this.dirty.set(key, { entity, id, deleted, force: force || this.dirty.get(key)?.force || undefined })
     this.schedule(key, PUSH_DELAY)
     this.emit()
   }
@@ -241,6 +252,8 @@ class Store {
     clearTimeout(this.timers.get(key))
     this.timers.set(key, setTimeout(() => void this.flush(key), delay))
   }
+
+  private forceAttempts = new Map<string, number>()
 
   private async flush(key: string) {
     const entry = this.dirty.get(key)
@@ -261,7 +274,7 @@ class Store {
       }
       this.outstanding.set(key, mutation)
     }
-    const sent = { entity: mutation.entity, id: mutation.id, deleted: mutation.deleted }
+    const sent: DirtyEntry = { entity: mutation.entity, id: mutation.id, deleted: mutation.deleted, force: entry.force }
     this.dirty.delete(key)
     this.inFlight.add(key)
     this.state = { ...this.state, syncing: true }
@@ -286,19 +299,29 @@ class Store {
         result.status === 'applied' ? result.revision
         : result.status === 'conflict' && result.reason === 'stale' && sameAsServer(result.current, mutation.deleted, mutation.body) ? result.current!.revision
         : undefined
-      if (settled !== undefined) {
+      const attempts = this.forceAttempts.get(key) ?? 0
+      if (settled === undefined && sent.force && result.status === 'conflict' && result.reason === 'stale' && attempts < MAX_FORCE_ATTEMPTS) {
+        // The user chose this device's copy: rebase onto whatever the server has now and write again.
+        this.forceAttempts.set(key, attempts + 1)
+        if (current) this.records[sent.entity].set(sent.id, { ...current, revision: result.current?.revision ?? 0 })
+        if (!this.dirty.has(key)) this.dirty.set(key, { ...sent, deleted: current?.body === undefined })
+        else this.dirty.set(key, { ...this.dirty.get(key)!, force: true })
+      } else if (settled !== undefined) {
+        this.forceAttempts.delete(key)
         if (current) this.records[sent.entity].set(sent.id, { ...current, revision: settled })
         if (sent.deleted && current?.body === undefined) this.records[sent.entity].delete(sent.id)
         this.state = { ...this.state, lastSyncedAt: Date.now(), syncError: undefined }
         // Edits made while this push was in flight go next, based on the new revision.
         if (current && !this.dirty.has(key) && !sameBody(current.body, mutation.body)) {
-          this.dirty.set(key, { ...sent, deleted: current.body === undefined })
+          this.dirty.set(key, { ...sent, deleted: current.body === undefined, force: undefined })
         }
       } else if (result.status === 'conflict') {
+        this.forceAttempts.delete(key)
         this.conflicts.set(key, { entity: sent.entity, id: sent.id, reason: result.reason, server: result.current,
           message: result.reason === 'active_exists' ? 'A workout is already in progress on another device.' : 'This changed on another device.' })
         if (!this.dirty.has(key)) this.dirty.set(key, { ...sent, deleted: current?.body === undefined })
       } else if (result.status === 'rejected') {
+        this.forceAttempts.delete(key)
         this.conflicts.set(key, { entity: sent.entity, id: sent.id, reason: 'rejected', server: null, message: result.error.message })
       }
     } catch (error) {

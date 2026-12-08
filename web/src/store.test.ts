@@ -83,4 +83,29 @@ describe('store sync', () => {
     await settle()
     expect(store.getSnapshot().conflicts).toHaveLength(1)
   })
+
+  it('"Keep this one" overwrites the server copy even if it moved again', async () => {
+    store.save('session', session(20))
+    await settle()
+    server.records.set('session/S1', { revision: 2, deleted: false, body: { other: 1 } })
+    store.save('session', session(21))
+    await settle()
+    const [conflict] = store.getSnapshot().conflicts
+    expect(conflict).toBeDefined()
+
+    // Another device writes again after the alert was shown.
+    server.records.set('session/S1', { revision: 5, deleted: false, body: { other: 2 } })
+    store.resolve(conflict!, true)
+    await settle()
+
+    expect(store.getSnapshot().conflicts).toEqual([])
+    expect(store.getSnapshot().pending).toBe(0)
+    expect(server.records.get('session/S1')).toMatchObject({ revision: 6, body: { sets: 21 } })
+
+    // Later edits are ordinary writes again, not forced.
+    server.records.set('session/S1', { revision: 7, deleted: false, body: { other: 3 } })
+    store.save('session', session(22))
+    await settle()
+    expect(store.getSnapshot().conflicts).toHaveLength(1)
+  })
 })
