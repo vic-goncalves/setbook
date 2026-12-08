@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { localDay, workoutHighlights } from '../domain/metrics'
 import { weekStreak, workingSetCount } from '../domain/workout'
-import { fromKilograms, localTimeZone, type WorkoutSession } from '../domain/types'
+import { fromKilograms, localTimeZone, type MassUnit, type WorkoutSession } from '../domain/types'
 import { tap } from '../device'
 import { usePrefs } from '../prefs'
 import { useStore } from '../store'
@@ -56,11 +56,20 @@ export function History() {
   const streak = weekStreak(new Set(byDay.keys()), today)
 
   const inMonth = completed.filter((s) => dayOf(s).startsWith(month))
-  const shown = selected ? byDay.get(selected) ?? [] : inMonth
   const totalMinutes = inMonth.reduce((n, s) => n + (s.finishedAt ? (Date.parse(s.finishedAt) - Date.parse(s.startedAt)) / 60000 : 0), 0)
   const firstMonth = completed.length ? dayOf(completed.at(-1)!).slice(0, 7) : today.slice(0, 7)
 
   const firstDay = completed.length ? dayOf(completed.at(-1)!) : today
+  // Every month with workouts, newest first.
+  const months = useMemo(() => {
+    const map = new Map<string, WorkoutSession[]>()
+    for (const s of completed) {
+      const key = dayOf(s).slice(0, 7)
+      map.set(key, [...(map.get(key) ?? []), s])
+    }
+    return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+  }, [completed])
+
   const go = (by: number) => {
     let next: string
     if (expanded) {
@@ -92,7 +101,8 @@ export function History() {
         anchor={anchor}
         expanded={expanded}
         label={monthLabel}
-        summary={[`${inMonth.length} workout${inMonth.length === 1 ? '' : 's'}`, `${inMonth.reduce((n, s) => n + workingSetCount(s), 0)} sets`, formatTime(totalMinutes)].join(' · ')}
+        summary={inMonth.length ? [`${inMonth.length} workout${inMonth.length === 1 ? '' : 's'}`, `${inMonth.reduce((n, s) => n + workingSetCount(s), 0)} sets`, formatTime(totalMinutes)].join(' · ') : month === today.slice(0, 7) ? 'No workouts yet this month' : 'No workouts this month'}
+        streak={streak}
         today={today}
         selected={selected}
         trained={byDay}
@@ -106,44 +116,57 @@ export function History() {
         }}
       />
 
-      <section className="section">
-        <div className="hist-month">
-          <h2>{selected ? noon(selected).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }) : monthLabel.replace(` ${new Date().getFullYear()}`, '')}</h2>
-          {selected
-            ? <button className="hist-clear" onClick={() => setSelected(undefined)}>Show all</button>
-            : streak > 1 && <span className="hist-streak">{streak}-week streak</span>}
-        </div>
-        {shown.length === 0 ? (
-          <div className="hist-none">{selected ? (selected > today ? 'Nothing yet.' : 'Rest day.') : `No workouts in ${monthLabel}.`}</div>
-        ) : (
-          <div className="hist-list">
-            {shown.map((s) => {
-              const date = new Date(s.startedAt)
-              const opts = { timeZone: s.timeZoneIdentifier }
-              const info = summary.get(s.id)
-              const volume = info && info.volumeKg > 0 ? `${compact(fromKilograms(info.volumeKg, unit))} ${unit}` : undefined
-              const sets = workingSetCount(s)
-              return (
-                <a key={s.id} className="hist-row" href={`#/history/${s.id}`}>
-                  <div className="hist-date">
-                    <span className="hist-dow">{date.toLocaleDateString(undefined, { weekday: 'short', ...opts })}</span>
-                    <span className="hist-dom num">{date.toLocaleDateString(undefined, { day: 'numeric', ...opts })}</span>
-                  </div>
-                  <div className="hist-main">
-                    <span className="hist-title">
-                      <span className="hist-name">{s.name}</span>
-                      {info && info.records > 0 && <span className="hist-pr">{info.records} PR{info.records === 1 ? '' : 's'}</span>}
-                    </span>
-                    <span className="hist-meta num">{[minutes(s), `${sets} set${sets === 1 ? '' : 's'}`, volume].filter(Boolean).join(' · ')}</span>
-                  </div>
-                  <Chevron />
-                </a>
-              )
-            })}
+      {selected ? (
+        <section className="section">
+          <div className="hist-month">
+            <h2>{noon(selected).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}</h2>
+            <button className="hist-clear" onClick={() => setSelected(undefined)}>Show all</button>
           </div>
-        )}
-      </section>
+          {(byDay.get(selected) ?? []).length === 0
+            ? <div className="hist-none">{selected > today ? 'Nothing yet.' : 'Rest day.'}</div>
+            : <div className="hist-list">{byDay.get(selected)!.map((s) => <WorkoutRow key={s.id} session={s} info={summary.get(s.id)} unit={unit} />)}</div>}
+        </section>
+      ) : (
+        months.map(([key, sessions]) => (
+          <section key={key} id={`month-${key}`} className="hist-group">
+            <div className="hist-group-head">
+              <h2>{monthName(key)}</h2>
+              <span className="num">{sessions.length} workout{sessions.length === 1 ? '' : 's'} · {sessions.reduce((n, s) => n + workingSetCount(s), 0)} sets</span>
+            </div>
+            <div className="hist-list">{sessions.map((s) => <WorkoutRow key={s.id} session={s} info={summary.get(s.id)} unit={unit} />)}</div>
+          </section>
+        ))
+      )}
     </>
+  )
+}
+
+/** "November", or "November 2025" outside this year. */
+function monthName(key: string): string {
+  const d = noon(`${key}-15`)
+  return d.toLocaleDateString(undefined, { month: 'long', ...(key.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }), timeZone: 'UTC' })
+}
+
+function WorkoutRow({ session: s, info, unit }: { session: WorkoutSession; info?: { records: number; volumeKg: number }; unit: MassUnit }) {
+  const date = new Date(s.startedAt)
+  const opts = { timeZone: s.timeZoneIdentifier }
+  const volume = info && info.volumeKg > 0 ? `${compact(fromKilograms(info.volumeKg, unit))} ${unit}` : undefined
+  const sets = workingSetCount(s)
+  return (
+    <a className="hist-row" href={`#/history/${s.id}`}>
+      <div className="hist-date">
+        <span className="hist-dow">{date.toLocaleDateString(undefined, { weekday: 'short', ...opts })}</span>
+        <span className="hist-dom num">{date.toLocaleDateString(undefined, { day: 'numeric', ...opts })}</span>
+      </div>
+      <div className="hist-main">
+        <span className="hist-title">
+          <span className="hist-name">{s.name}</span>
+          {info && info.records > 0 && <span className="hist-pr">{info.records} PR{info.records === 1 ? '' : 's'}</span>}
+        </span>
+        <span className="hist-meta num">{[minutes(s), `${sets} set${sets === 1 ? '' : 's'}`, volume].filter(Boolean).join(' · ')}</span>
+      </div>
+      <Chevron />
+    </a>
   )
 }
 
@@ -157,8 +180,8 @@ function formatTime(minutes: number): string {
  * One compact card: the week (or, expanded, the whole month), Monday first, trained days
  * filled. Arrows or a sideways swipe move a week or a month; tap a day for its workouts.
  */
-function HistoryCalendar({ anchor, expanded, label, summary, today, selected, trained, canPrev, canNext, onMove, onToggle, onSelect }: {
-  anchor: string; expanded: boolean; label: string; summary: string; today: string; selected?: string; trained: Map<string, WorkoutSession[]>
+function HistoryCalendar({ anchor, expanded, label, summary, streak, today, selected, trained, canPrev, canNext, onMove, onToggle, onSelect }: {
+  anchor: string; expanded: boolean; label: string; summary: string; streak: number; today: string; selected?: string; trained: Map<string, WorkoutSession[]>
   canPrev: boolean; canNext: boolean; onMove: (by: number) => void; onToggle: () => void; onSelect: (day: string) => void
 }) {
   const month = anchor.slice(0, 7)
@@ -190,7 +213,7 @@ function HistoryCalendar({ anchor, expanded, label, summary, today, selected, tr
     >
       <div className="cal-head">
         <button className="cal-title" onClick={onToggle} aria-expanded={expanded}>
-          <span className="cal-month">{label}<Icon name="down" size={16} stroke={2.6} /></span>
+          <span className="cal-month">{label}<Icon name="down" size={16} stroke={2.6} />{streak > 1 && <span className="cal-streak">{streak}-wk streak</span>}</span>
           <span className="cal-summary num">{summary}</span>
         </button>
         <button className="cal-nav" onClick={() => onMove(-1)} disabled={!canPrev} aria-label={expanded ? 'Previous month' : 'Previous week'}><Icon name="back" size={17} stroke={2.4} /></button>

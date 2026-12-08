@@ -558,3 +558,17 @@ input[switch] { accent-color: var(--done); width: 51px; height: 31px; flex: none
 }
 .reordering .reorder-item.lifted { position: relative; z-index: 5; transition: none; }
 .reordering .lifted .reorder-head { background: var(--raised); border-color: #3a3a40; transform: scale(1.03); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); }
+
+/* History: every month in one list; the month you're in stays pinned at the top. */
+.hist-group { margin-top: 20px; scroll-margin-top: 53px; }
+.hist-group-head {
+  position: sticky; top: 53px; z-index: 3; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: 0 calc(-1 * var(--page)); padding: 10px var(--page) 8px; background: var(--bg);
+}
+.hist-group-head h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+.hist-group-head span { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+@media (max-width: 700px) {
+  .hist-group { scroll-margin-top: var(--safe-top); }
+  .hist-group-head { top: var(--safe-top); }
+}
+.cal-streak { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--done-soft); color: var(--done); font-size: 12px; font-weight: 700; white-space: nowrap; }
