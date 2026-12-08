@@ -45,9 +45,9 @@ export function Settings({ onSignedOut, onToast }: { onSignedOut: () => void; on
             {data.conflicts.map((c) => (
               <div key={`${c.entity}/${c.id}`} className="card stack">
                 <div><strong>{title(c)}</strong><div className="small subtle">{c.message}</div></div>
-                <div className="row">
-                  {c.reason !== 'rejected' && <button className="pill" onClick={() => store.resolve(c, true)}>Keep this version</button>}
-                  <button className="pill quiet" onClick={() => store.resolve(c, false)}>{c.reason === 'rejected' ? 'Discard change' : 'Use the other version'}</button>
+                <div className="row choices">
+                  {c.reason !== 'rejected' && <button className="pill" onClick={() => store.resolve(c, true)}>Keep this one</button>}
+                  <button className="pill quiet" onClick={() => store.resolve(c, false)}>{c.reason === 'rejected' ? 'Discard change' : 'Use the other'}</button>
                 </div>
               </div>
             ))}

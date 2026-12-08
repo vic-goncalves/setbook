@@ -38,13 +38,25 @@ const RETRY_DELAY = 15_000
 const POLL_INTERVAL = 30_000
 const SAVE_KEY = 'store'
 
+/** An unsynced record. `force` means the user chose this device's copy: it overwrites the server's. */
+interface DirtyEntry {
+  entity: Entity
+  id: string
+  deleted: boolean
+  force?: boolean
+}
+
+const MAX_FORCE_ATTEMPTS = 5
+
 /** What survives a restart: every record, the pull cursor, unsynced edits and open conflicts. */
 interface Saved {
   userId: string
   cursor: number
   records: Record<Entity, [string, Item][]>
-  dirty: [string, { entity: Entity; id: string; deleted: boolean }][]
+  dirty: [string, DirtyEntry][]
   conflicts: [string, Conflict][]
+  /** Pushes whose outcome never reached us. Resent with the same mutation ID so the server replays the result. */
+  outstanding?: [string, Mutation][]
 }
 
 /**
@@ -55,10 +67,11 @@ interface Saved {
 class Store {
   private records: Record<Entity, Map<string, Item>> = { exercise: new Map(), template: new Map(), session: new Map(), measurement: new Map() }
   private cursor = 0
-  private dirty = new Map<string, { entity: Entity; id: string; deleted: boolean }>()
+  private dirty = new Map<string, DirtyEntry>()
   private inFlight = new Set<string>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private conflicts = new Map<string, Conflict>()
+  private outstanding = new Map<string, Mutation>()
   private listeners = new Set<() => void>()
   private poller?: ReturnType<typeof setInterval>
   private state: Pick<Snapshot, 'status' | 'error' | 'syncing' | 'lastSyncedAt' | 'syncError'> = { status: 'loading', syncing: false }
@@ -129,6 +142,17 @@ class Store {
     this.cursor = saved.cursor
     this.dirty = new Map(saved.dirty)
     this.conflicts = new Map(saved.conflicts)
+    this.outstanding = new Map(saved.outstanding ?? [])
+    // Earlier versions resent a lost push under a new ID, so the server reported this device's own
+    // write as a conflict. Clear any of those where both copies are the same.
+    for (const [key, conflict] of this.conflicts) {
+      const item = this.records[conflict.entity].get(conflict.id)
+      if (conflict.reason !== 'stale' || !item || !sameAsServer(conflict.server, item.body === undefined, item.body)) continue
+      this.conflicts.delete(key)
+      this.dirty.delete(key)
+      if (item.body === undefined) this.records[conflict.entity].delete(conflict.id)
+      else this.records[conflict.entity].set(conflict.id, { ...item, revision: conflict.server!.revision })
+    }
     return true
   }
 
@@ -147,7 +171,7 @@ class Store {
         const [entity, id] = key.split('/') as [Entity, string]
         if (!dirty.has(key)) dirty.set(key, { entity, id, deleted: this.records[entity].get(id)?.body === undefined })
       }
-      void persist.set(SAVE_KEY, { userId, cursor: this.cursor, records, dirty: [...dirty], conflicts: [...this.conflicts] } satisfies Saved)
+      void persist.set(SAVE_KEY, { userId, cursor: this.cursor, records, dirty: [...dirty], conflicts: [...this.conflicts], outstanding: [...this.outstanding] } satisfies Saved)
     }, 250)
   }
 
@@ -156,6 +180,7 @@ class Store {
     this.cursor = 0
     this.dirty.clear()
     this.conflicts.clear()
+    this.outstanding.clear()
     this.state = { status: 'loading', syncing: false }
     this.emit()
   }
@@ -197,17 +222,28 @@ class Store {
     const item = map.get(conflict.id)
     if (keepMine) {
       if (item) map.set(conflict.id, { ...item, revision: conflict.server?.revision ?? item.revision })
-      this.markDirty(conflict.entity, conflict.id, item?.body === undefined)
+      this.markDirty(conflict.entity, conflict.id, item?.body === undefined, true)
+    } else if (conflict.reason === 'active_exists') {
+      // `server` is the other device's workout, not this one: drop this device's copy and re-pull
+      // so whatever the server holds for this ID (if anything) comes back.
+      this.dirty.delete(key)
+      this.outstanding.delete(key)
+      map.delete(conflict.id)
+      this.cursor = 0
+      this.emit()
+      void this.refresh()
     } else {
       this.dirty.delete(key)
+      this.outstanding.delete(key)
       if (conflict.server) this.applyRemote(conflict.entity, conflict.id, conflict.server)
       this.emit()
     }
   }
 
-  private markDirty(entity: Entity, id: string, deleted: boolean) {
+  private markDirty(entity: Entity, id: string, deleted: boolean, force?: boolean) {
     const key = `${entity}/${id}`
-    this.dirty.set(key, { entity, id, deleted })
+    // A forced write stays forced if more edits arrive before it is sent.
+    this.dirty.set(key, { entity, id, deleted, force: force || this.dirty.get(key)?.force || undefined })
     this.schedule(key, PUSH_DELAY)
     this.emit()
   }
@@ -217,19 +253,28 @@ class Store {
     this.timers.set(key, setTimeout(() => void this.flush(key), delay))
   }
 
+  private forceAttempts = new Map<string, number>()
+
   private async flush(key: string) {
     const entry = this.dirty.get(key)
     if (!entry || this.inFlight.has(key) || this.conflicts.has(key)) return
-    const item = this.records[entry.entity].get(entry.id)
-    const mutation: Mutation = {
-      mutationId: crypto.randomUUID(),
-      entity: entry.entity,
-      id: entry.id,
-      baseRevision: item?.revision ?? 0,
-      deleted: entry.deleted,
-      body: entry.deleted ? undefined : item?.body,
+    // A push whose response was lost (offline, app suspended or closed) is resent unchanged, same
+    // mutation ID and base revision, so the server replays its result instead of reporting our own
+    // write as a conflict. Newer edits follow once it is settled.
+    let mutation = this.outstanding.get(key)
+    if (!mutation) {
+      const item = this.records[entry.entity].get(entry.id)
+      mutation = {
+        mutationId: crypto.randomUUID(),
+        entity: entry.entity,
+        id: entry.id,
+        baseRevision: item?.revision ?? 0,
+        deleted: entry.deleted,
+        body: entry.deleted ? undefined : item?.body,
+      }
+      this.outstanding.set(key, mutation)
     }
-    const sentBody = item?.body
+    const sent: DirtyEntry = { entity: mutation.entity, id: mutation.id, deleted: mutation.deleted, force: entry.force }
     this.dirty.delete(key)
     this.inFlight.add(key)
     this.state = { ...this.state, syncing: true }
@@ -247,24 +292,40 @@ class Store {
         }
       }
       if (!result) return
-      const current = this.records[entry.entity].get(entry.id)
-      if (result.status === 'applied') {
-        if (current) this.records[entry.entity].set(entry.id, { ...current, revision: result.revision })
-        if (entry.deleted) this.records[entry.entity].delete(entry.id)
+      this.outstanding.delete(key)
+      const current = this.records[sent.entity].get(sent.id)
+      // The server already holding exactly what we sent is not a conflict, whoever wrote it.
+      const settled =
+        result.status === 'applied' ? result.revision
+        : result.status === 'conflict' && result.reason === 'stale' && sameAsServer(result.current, mutation.deleted, mutation.body) ? result.current!.revision
+        : undefined
+      const attempts = this.forceAttempts.get(key) ?? 0
+      if (settled === undefined && sent.force && result.status === 'conflict' && result.reason === 'stale' && attempts < MAX_FORCE_ATTEMPTS) {
+        // The user chose this device's copy: rebase onto whatever the server has now and write again.
+        this.forceAttempts.set(key, attempts + 1)
+        if (current) this.records[sent.entity].set(sent.id, { ...current, revision: result.current?.revision ?? 0 })
+        if (!this.dirty.has(key)) this.dirty.set(key, { ...sent, deleted: current?.body === undefined })
+        else this.dirty.set(key, { ...this.dirty.get(key)!, force: true })
+      } else if (settled !== undefined) {
+        this.forceAttempts.delete(key)
+        if (current) this.records[sent.entity].set(sent.id, { ...current, revision: settled })
+        if (sent.deleted && current?.body === undefined) this.records[sent.entity].delete(sent.id)
         this.state = { ...this.state, lastSyncedAt: Date.now(), syncError: undefined }
+        // Edits made while this push was in flight go next, based on the new revision.
+        if (current && !this.dirty.has(key) && !sameBody(current.body, mutation.body)) {
+          this.dirty.set(key, { ...sent, deleted: current.body === undefined, force: undefined })
+        }
       } else if (result.status === 'conflict') {
-        this.conflicts.set(key, { entity: entry.entity, id: entry.id, reason: result.reason, server: result.current,
+        this.forceAttempts.delete(key)
+        this.conflicts.set(key, { entity: sent.entity, id: sent.id, reason: result.reason, server: result.current,
           message: result.reason === 'active_exists' ? 'A workout is already in progress on another device.' : 'This changed on another device.' })
-        if (!this.dirty.has(key)) this.dirty.set(key, entry)
-      } else {
-        this.conflicts.set(key, { entity: entry.entity, id: entry.id, reason: 'rejected', server: null, message: result.error.message })
-      }
-      // Edits made while this push was in flight go next, based on the new revision.
-      if (current && current.body !== sentBody && !this.dirty.has(key) && result.status === 'applied') {
-        this.dirty.set(key, { ...entry, deleted: current.body === undefined })
+        if (!this.dirty.has(key)) this.dirty.set(key, { ...sent, deleted: current?.body === undefined })
+      } else if (result.status === 'rejected') {
+        this.forceAttempts.delete(key)
+        this.conflicts.set(key, { entity: sent.entity, id: sent.id, reason: 'rejected', server: null, message: result.error.message })
       }
     } catch (error) {
-      if (!this.dirty.has(key)) this.dirty.set(key, entry)
+      if (!this.dirty.has(key)) this.dirty.set(key, sent)
       this.state = { ...this.state, syncError: offlineMessage(error) }
       retryLater = true
     } finally {
@@ -320,6 +381,16 @@ class Store {
       conflicts: [...this.conflicts.values()],
     }
   }
+}
+
+function sameBody(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Whether the server's copy is exactly this write (same body, or both deleted). */
+function sameAsServer(server: Conflict['server'], deleted: boolean, body: unknown): boolean {
+  if (!server) return false
+  return deleted ? server.deleted : !server.deleted && sameBody(server.body, body)
 }
 
 function offlineMessage(error: unknown): string {
