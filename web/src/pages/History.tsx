@@ -21,9 +21,11 @@ export function minutes(s: WorkoutSession): string | undefined {
 }
 
 const DAY_MS = 86_400_000
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'Th', 'F', 'S']
 const noon = (d: string) => new Date(`${d}T12:00:00Z`)
 const addDays = (d: string, n: number) => new Date(noon(d).getTime() + n * DAY_MS).toISOString().slice(0, 10)
-const mondayOf = (d: string) => addDays(d, -((noon(d).getUTCDay() + 6) % 7))
+/** Weeks start on Sunday. */
+const weekStart = (d: string) => addDays(d, -noon(d).getUTCDay())
 /** The day a workout happened where it happened. */
 const dayOf = (s: WorkoutSession) => localDay(s.startedAt, s.timeZoneIdentifier)
 
@@ -76,8 +78,8 @@ export function History() {
       const [y, m] = month.split('-').map(Number) as [number, number]
       next = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 10)
     } else next = addDays(anchor, 7 * by)
-    if (by > 0 && (expanded ? next.slice(0, 7) > today.slice(0, 7) : mondayOf(next) > today)) return
-    if (by < 0 && (expanded ? next.slice(0, 7) < firstMonth : addDays(mondayOf(next), 6) < firstDay)) return
+    if (by > 0 && (expanded ? next.slice(0, 7) > today.slice(0, 7) : weekStart(next) > today)) return
+    if (by < 0 && (expanded ? next.slice(0, 7) < firstMonth : addDays(weekStart(next), 6) < firstDay)) return
     tap()
     setAnchor(next)
     setSelected(undefined)
@@ -106,8 +108,8 @@ export function History() {
         today={today}
         selected={selected}
         trained={byDay}
-        canPrev={expanded ? month > firstMonth : mondayOf(anchor) > firstDay}
-        canNext={expanded ? month < today.slice(0, 7) : addDays(mondayOf(anchor), 7) <= today}
+        canPrev={expanded ? month > firstMonth : weekStart(anchor) > firstDay}
+        canNext={expanded ? month < today.slice(0, 7) : addDays(weekStart(anchor), 7) <= today}
         onMove={go}
         onToggle={() => { tap(); setExpanded(!expanded); if (selected) setAnchor(selected) }}
         onSelect={(d) => {
@@ -124,7 +126,7 @@ export function History() {
           </div>
           {(byDay.get(selected) ?? []).length === 0
             ? <div className="hist-none">{selected > today ? 'Nothing yet.' : 'Rest day.'}</div>
-            : <div className="hist-list">{byDay.get(selected)!.map((s) => <WorkoutRow key={s.id} session={s} info={summary.get(s.id)} unit={unit} />)}</div>}
+            : <div className="hist-list">{byDay.get(selected)!.map((s) => <WorkoutRow key={s.id} session={s} info={summary.get(s.id)} />)}</div>}
         </section>
       ) : (
         months.map(([key, sessions]) => (
@@ -133,7 +135,7 @@ export function History() {
               <h2>{monthName(key)}</h2>
               <span className="num">{sessions.length} workout{sessions.length === 1 ? '' : 's'} · {sessions.reduce((n, s) => n + workingSetCount(s), 0)} sets</span>
             </div>
-            <div className="hist-list">{sessions.map((s) => <WorkoutRow key={s.id} session={s} info={summary.get(s.id)} unit={unit} />)}</div>
+            <div className="hist-list">{sessions.map((s) => <WorkoutRow key={s.id} session={s} info={summary.get(s.id)} />)}</div>
           </section>
         ))
       )}
@@ -147,10 +149,10 @@ function monthName(key: string): string {
   return d.toLocaleDateString(undefined, { month: 'long', ...(key.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }), timeZone: 'UTC' })
 }
 
-function WorkoutRow({ session: s, info, unit }: { session: WorkoutSession; info?: { records: number; volumeKg: number }; unit: MassUnit }) {
+function WorkoutRow({ session: s, info }: { session: WorkoutSession; info?: { records: number; volumeKg: number } }) {
   const date = new Date(s.startedAt)
   const opts = { timeZone: s.timeZoneIdentifier }
-  const volume = info && info.volumeKg > 0 ? `${compact(fromKilograms(info.volumeKg, unit))} ${unit}` : undefined
+  const note = s.notes?.trim().replace(/\s+/g, ' ')
   const sets = workingSetCount(s)
   return (
     <a className="hist-row" href={`#/history/${s.id}`}>
@@ -163,7 +165,7 @@ function WorkoutRow({ session: s, info, unit }: { session: WorkoutSession; info?
           <span className="hist-name">{s.name}</span>
           {info && info.records > 0 && <span className="hist-pr">{info.records} PR{info.records === 1 ? '' : 's'}</span>}
         </span>
-        <span className="hist-meta num">{[minutes(s), `${sets} set${sets === 1 ? '' : 's'}`, volume].filter(Boolean).join(' · ')}</span>
+        <span className="hist-meta"><span className="num">{[minutes(s), `${sets} set${sets === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>{note && <span className="hist-note"> · {note}</span>}</span>
       </div>
       <Chevron />
     </a>
@@ -177,7 +179,7 @@ function formatTime(minutes: number): string {
 }
 
 /**
- * One compact card: the week (or, expanded, the whole month), Monday first, trained days
+ * One compact card: the week (or, expanded, the whole month), Sunday first, trained days
  * filled. Arrows or a sideways swipe move a week or a month; tap a day for its workouts.
  */
 function HistoryCalendar({ anchor, expanded, label, summary, streak, today, selected, trained, canPrev, canNext, onMove, onToggle, onSelect }: {
@@ -191,10 +193,10 @@ function HistoryCalendar({ anchor, expanded, label, summary, streak, today, sele
     const first = `${month}-01`
     const [y, m] = month.split('-').map(Number) as [number, number]
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
-    start = mondayOf(first)
-    cells = Math.ceil(((noon(first).getUTCDay() + 6) % 7 + daysInMonth) / 7) * 7
+    start = weekStart(first)
+    cells = Math.ceil((noon(first).getUTCDay() + daysInMonth) / 7) * 7
   } else {
-    start = mondayOf(anchor)
+    start = weekStart(anchor)
     cells = 7
   }
   const swipe = useRef<{ x: number; y: number } | undefined>(undefined)
@@ -227,7 +229,7 @@ function HistoryCalendar({ anchor, expanded, label, summary, streak, today, sele
           const classes = ['cal-day', hidden ? 'out' : '', count ? 'on' : '', day === today ? 'today' : '', day === selected ? 'selected' : '', day > today ? 'later' : ''].filter(Boolean).join(' ')
           return (
             <div key={day} className="cal-cell">
-              {i < 7 && <span className="cal-dow">{noon(day).toLocaleDateString('en-US', { weekday: 'narrow', timeZone: 'UTC' })}</span>}
+              {i < 7 && <span className="cal-dow">{WEEKDAYS[i]}</span>}
               <button className={classes} disabled={hidden || day > today} onClick={() => onSelect(day)}
                 aria-label={`${noon(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}${count ? `, ${count} workout${count === 1 ? '' : 's'}` : ''}`}
                 aria-pressed={day === selected}>

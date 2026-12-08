@@ -572,3 +572,6 @@ input[switch] { accent-color: var(--done); width: 51px; height: 31px; flex: none
   .hist-group-head { top: var(--safe-top); }
 }
 .cal-streak { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--done-soft); color: var(--done); font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+/* A workout's note after its time and sets in History, cut off with an ellipsis. */
+.hist-note { color: var(--ink-3); }

@@ -15,16 +15,18 @@ describe('estimated length', () => {
 })
 
 describe('week streak', () => {
-  // Saturday Nov 28, 2026; weeks start Monday (Nov 23, 16, 9, 2).
+  // Saturday Nov 28, 2026; weeks start Sunday (Nov 22, 15, 8, 1).
   const today = '2026-11-28'
   it('counts consecutive weeks with a workout, up to this week', () => {
     expect(weekStreak(new Set(['2026-11-24', '2026-11-18', '2026-11-10']), today)).toBe(3)
   })
   it("doesn't break just because this week has no workout yet", () => {
-    expect(weekStreak(new Set(['2026-11-18', '2026-11-10']), '2026-11-23')).toBe(2)
+    expect(weekStreak(new Set(['2026-11-18', '2026-11-10']), '2026-11-22')).toBe(2)
   })
   it('stops at the first empty week', () => {
     expect(weekStreak(new Set(['2026-11-24', '2026-11-04']), today)).toBe(1)
+    // Sunday belongs to the week it starts: Sun Nov 22 and Sat Nov 28 are the same week.
+    expect(weekStreak(new Set(['2026-11-22', '2026-11-21']), today)).toBe(2)
     expect(weekStreak(new Set(), today)).toBe(0)
   })
 })
