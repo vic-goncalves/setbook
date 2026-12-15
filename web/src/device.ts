@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 /**
  * Device niceties for the installed web app. Everything here fails silently: none of it may
  * ever block logging.
@@ -140,4 +141,77 @@ export function settleAfterKeyboard() {
   document.addEventListener('focusout', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) afterKeyboard()
   })
+}
+
+/**
+ * What part of the page is actually on screen. On iOS the keyboard covers the page without
+ * moving `position: fixed` elements, so a bar pinned to the bottom ends up behind the keyboard
+ * or floating mid-screen. Place such bars against this instead.
+ */
+export interface Visible { top: number; height: number; bottomGap: number; keyboard: boolean }
+
+function isTyping() {
+  const el = document.activeElement
+  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit'].includes(el.type))
+}
+
+function readVisible(): Visible {
+  const vv = window.visualViewport
+  const layout = document.documentElement.clientHeight
+  if (!vv) return { top: 0, height: layout, bottomGap: 0, keyboard: false }
+  const bottomGap = Math.max(0, Math.round(layout - vv.offsetTop - vv.height))
+  return { top: Math.round(vv.offsetTop), height: Math.round(vv.height), bottomGap, keyboard: layout - vv.height > 120 && isTyping() }
+}
+
+export function useVisibleViewport(): Visible {
+  const [visible, setVisible] = useState(readVisible)
+  useEffect(() => {
+    const vv = window.visualViewport
+    let frame = 0
+    const update = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => setVisible((v) => {
+        const n = readVisible()
+        return n.top === v.top && n.height === v.height && n.bottomGap === v.bottomGap && n.keyboard === v.keyboard ? v : n
+      }))
+    }
+    vv?.addEventListener('resize', update)
+    vv?.addEventListener('scroll', update)
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    document.addEventListener('focusout', update)
+    document.addEventListener('focusin', update)
+    return () => {
+      cancelAnimationFrame(frame)
+      vv?.removeEventListener('resize', update)
+      vv?.removeEventListener('scroll', update)
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+      document.removeEventListener('focusout', update)
+      document.removeEventListener('focusin', update)
+    }
+  }, [])
+  return visible
+}
+
+/**
+ * iOS scrolls a focused field until it sits right on top of the keyboard, at the very bottom of
+ * what's visible. Once the keyboard has settled, bring it up to the upper part of the screen so
+ * the rows around it stay in view.
+ */
+export function keepFieldInView(el: HTMLElement) {
+  const vv = window.visualViewport
+  if (!vv) return
+  let last = -1
+  let stable = 0
+  const started = performance.now()
+  const check = () => {
+    if (document.activeElement !== el || performance.now() - started > 1500) return
+    stable = vv.height === last ? stable + 1 : 0
+    last = vv.height
+    if (stable < 2) return void setTimeout(check, 60)
+    const y = el.getBoundingClientRect().top - vv.offsetTop
+    if (y + el.offsetHeight > vv.height * 0.6) window.scrollBy({ top: y - vv.height * 0.35, behavior: 'smooth' })
+  }
+  setTimeout(check, 60)
 }

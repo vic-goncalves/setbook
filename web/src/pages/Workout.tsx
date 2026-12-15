@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { keepAwake, tap } from '../device'
+import { keepAwake, keepFieldInView, tap, useVisibleViewport } from '../device'
 import { SwipeRow } from '../ui/swipe'
 import { loadExplanation, loadLabel } from '../domain/catalog'
 import {
@@ -285,7 +285,7 @@ function SetRow({ set, label, prior, hint, hasLoad, unit, error, onChange, onCom
       <span className="prev num" aria-label={prior ? `Previous ${setText(prior, unit)}` : 'No previous'}>{prior ? setText(prior, unit) : '-'}</span>
       {hasLoad && (
         <input className={`field num${done ? ' done' : ''}${error && !set.load && !hint.load ? ' invalid' : ''}`} inputMode="decimal" enterKeyHint="next" aria-label={`Weight in ${unit}`}
-          onKeyDown={(e) => e.key === 'Enter' && focusNext(e.currentTarget)}
+          onKeyDown={(e) => e.key === 'Enter' && focusNext(e.currentTarget)} onFocus={(e) => keepFieldInView(e.currentTarget)}
           placeholder={hint.load ? mass(hint.load, unit, false) : ''} value={shownLoad}
           onChange={(e) => {
             setLoadText(e.target.value)
@@ -295,7 +295,7 @@ function SetRow({ set, label, prior, hint, hasLoad, unit, error, onChange, onCom
           }} />
       )}
       <input className={`field num${done ? ' done' : ''}${error && set.reps === undefined && hint.reps === undefined ? ' invalid' : ''}`} inputMode="numeric" enterKeyHint="next" aria-label="Reps"
-        onKeyDown={(e) => e.key === 'Enter' && focusNext(e.currentTarget)}
+        onKeyDown={(e) => e.key === 'Enter' && focusNext(e.currentTarget)} onFocus={(e) => keepFieldInView(e.currentTarget)}
         placeholder={hint.reps !== undefined ? String(hint.reps) : ''} value={shownReps}
         onChange={(e) => {
           setRepsText(e.target.value)
@@ -316,8 +316,13 @@ function RestBar({ endsAt, duration: total, now }: { endsAt: number; duration: n
   const progress = Math.min(1, remaining / Math.max(total, 1))
   const r = 13
   const c = 2 * Math.PI * r
+  // Pinned to what's on screen: under the top edge while the keyboard is up, else the bottom.
+  const visible = useVisibleViewport()
+  const place = visible.keyboard
+    ? { top: visible.top + 8, bottom: 'auto' }
+    : { bottom: `calc(var(--safe-bottom) + 12px + ${visible.bottomGap}px)` }
   return (
-    <div className="rest" role="timer" aria-label={remaining === 0 ? 'Rest over' : `Rest, ${remaining} seconds left`}>
+    <div className={`rest${visible.keyboard ? ' rest-top' : ''}`} style={place} role="timer" aria-label={remaining === 0 ? 'Rest over' : `Rest, ${remaining} seconds left`}>
       <svg width={32} height={32} aria-hidden="true">
         <circle cx={16} cy={16} r={r} stroke="var(--field)" strokeWidth={3} fill="none" />
         <circle cx={16} cy={16} r={r} stroke={remaining === 0 ? 'var(--done)' : 'var(--ink)'} strokeWidth={3} fill="none"

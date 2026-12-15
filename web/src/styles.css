@@ -211,6 +211,7 @@ input[type='datetime-local'].input { min-height: 40px; color-scheme: dark; }
   background: rgba(32, 32, 36, 0.92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
   border: 0.5px solid #34343a; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55); animation: rise 0.28s var(--ease);
 }
+.rest.rest-top { animation: none; }
 
 /* Swipe to delete */
 .swipe { position: relative; overflow: hidden; border-radius: var(--radius-field); touch-action: pan-y; }
