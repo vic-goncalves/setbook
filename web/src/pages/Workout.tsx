@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepAwake, keepFieldInView, tap, useVisibleViewport } from '../device'
 import { SwipeRow } from '../ui/swipe'
 import { loadExplanation, loadLabel } from '../domain/catalog'
@@ -316,13 +316,24 @@ function RestBar({ endsAt, duration: total, now }: { endsAt: number; duration: n
   const progress = Math.min(1, remaining / Math.max(total, 1))
   const r = 13
   const c = 2 * Math.PI * r
-  // Pinned to what's on screen: under the top edge while the keyboard is up, else the bottom.
+  // Under the top edge while the keyboard is up; otherwise plainly pinned to the bottom by CSS
+  // (no measured offsets: iOS reports them late while scrolling, which stranded the bar).
   const visible = useVisibleViewport()
-  const place = visible.keyboard
-    ? { top: visible.top + 8, bottom: 'auto' }
-    : { bottom: `calc(var(--safe-bottom) + 12px + ${visible.bottomGap}px)` }
+  // iOS can leave a fixed bar attached to the page after the keyboard closes. Rebuild it once
+  // the keyboard has gone, so iOS places it afresh.
+  const [generation, setGeneration] = useState(0)
+  const wasKeyboard = useRef(visible.keyboard)
+  useEffect(() => {
+    const closed = wasKeyboard.current && !visible.keyboard
+    wasKeyboard.current = visible.keyboard
+    if (!closed) return
+    setGeneration((g) => g + 1)
+    const later = setTimeout(() => setGeneration((g) => g + 1), 450) // after the keyboard animation
+    return () => clearTimeout(later)
+  }, [visible.keyboard])
+  const place = visible.keyboard ? { top: visible.top + 8, bottom: 'auto' } : undefined
   return (
-    <div className={`rest${visible.keyboard ? ' rest-top' : ''}`} style={place} role="timer" aria-label={remaining === 0 ? 'Rest over' : `Rest, ${remaining} seconds left`}>
+    <div key={generation} className={`rest${visible.keyboard || generation ? ' still' : ''}`} style={place} role="timer" aria-label={remaining === 0 ? 'Rest over' : `Rest, ${remaining} seconds left`}>
       <svg width={32} height={32} aria-hidden="true">
         <circle cx={16} cy={16} r={r} stroke="var(--field)" strokeWidth={3} fill="none" />
         <circle cx={16} cy={16} r={r} stroke={remaining === 0 ? 'var(--done)' : 'var(--ink)'} strokeWidth={3} fill="none"
