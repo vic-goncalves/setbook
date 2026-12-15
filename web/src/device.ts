@@ -144,9 +144,9 @@ export function settleAfterKeyboard() {
 }
 
 /**
- * What part of the page is on screen, and whether the keyboard is up. On iOS the keyboard covers
- * the page without moving `position: fixed` elements, and the numbers here can lag a scroll, so
- * use `keyboard` to step aside rather than to position things.
+ * What part of the page is actually on screen. On iOS the keyboard covers the page without
+ * moving `position: fixed` elements, so a bar pinned to the bottom ends up behind the keyboard
+ * or floating mid-screen. Place such bars against this instead.
  */
 export interface Visible { top: number; height: number; bottomGap: number; keyboard: boolean }
 
