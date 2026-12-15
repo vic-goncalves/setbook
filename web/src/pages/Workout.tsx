@@ -43,6 +43,7 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
   const data = useStore()
   const { unit, defaultRest, rest } = usePrefs()
   const now = useNow()
+  const { keyboard } = useVisibleViewport()
   const [picking, setPicking] = useState(false)
   const [rejected, setRejected] = useState<{ set: string; message: string }>()
   const [dialog, setDialog] = useState<'incomplete' | 'nothing' | 'discard' | 'finish' | { remove: number }>()
@@ -101,7 +102,9 @@ function Logger({ session, editing, write, onToast }: { session: WorkoutSession;
       <div className="app-bar">
         {editing ? <button className="bar-button" style={{ minWidth: 64, textAlign: 'left' }} onClick={() => back('/history')}>Cancel</button> : <a className="btn btn-ghost" style={{ minWidth: 64, justifyContent: 'flex-start', paddingLeft: 0 }} href="#/train" aria-label="Minimize workout"><Icon name="down" size={22} /></a>}
         <div className="title-slot num">
-          {editing ? 'Edit workout' : stopwatch(now - Date.parse(session.startedAt))}
+          {editing ? 'Edit workout'
+            : keyboard && rest ? <span style={{ color: rest.endsAt <= now ? 'var(--done)' : undefined }}>Rest {clock(Math.max(0, Math.ceil((rest.endsAt - now) / 1000)))}</span>
+            : stopwatch(now - Date.parse(session.startedAt))}
         </div>
         {editing ? (
           <button className="bar-button strong" style={{ minWidth: 64, textAlign: 'right' }} onClick={() => {
@@ -316,13 +319,12 @@ function RestBar({ endsAt, duration: total, now }: { endsAt: number; duration: n
   const progress = Math.min(1, remaining / Math.max(total, 1))
   const r = 13
   const c = 2 * Math.PI * r
-  // Pinned to what's on screen: under the top edge while the keyboard is up, else the bottom.
-  const visible = useVisibleViewport()
-  const place = visible.keyboard
-    ? { top: visible.top + 8, bottom: 'auto' }
-    : { bottom: `calc(var(--safe-bottom) + 12px + ${visible.bottomGap}px)` }
+  // iOS doesn't keep fixed bars on screen while the keyboard is up (they drift with the page),
+  // so step aside while typing; coming back afterwards also makes iOS place the bar afresh.
+  const { keyboard } = useVisibleViewport()
+  if (keyboard) return null
   return (
-    <div className={`rest${visible.keyboard ? ' rest-top' : ''}`} style={place} role="timer" aria-label={remaining === 0 ? 'Rest over' : `Rest, ${remaining} seconds left`}>
+    <div className="rest" role="timer" aria-label={remaining === 0 ? 'Rest over' : `Rest, ${remaining} seconds left`}>
       <svg width={32} height={32} aria-hidden="true">
         <circle cx={16} cy={16} r={r} stroke="var(--field)" strokeWidth={3} fill="none" />
         <circle cx={16} cy={16} r={r} stroke={remaining === 0 ? 'var(--done)' : 'var(--ink)'} strokeWidth={3} fill="none"
