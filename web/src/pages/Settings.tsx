@@ -5,6 +5,7 @@ import { store, useStore } from '../store'
 import { back } from '../router'
 import { Chips, Confirm, PageHeader, SectionHead, Segmented } from '../ui/components'
 import { Icon } from '../ui/icons'
+import { RecorderSettings } from '../ui/recorder'
 
 const rests = [30, 45, 60, 90, 120, 150, 180, 240, 300]
 
@@ -75,6 +76,8 @@ export function Settings({ onSignedOut, onToast }: { onSignedOut: () => void; on
           <p className="tiny faint">The JSON backup uses the same format as the iPhone app, which can import it.</p>
         </div>
       </section>
+
+      <RecorderSettings onToast={onToast} />
 
       <section className="section stack">
         <button className="btn btn-secondary" onClick={() => (data.pending > 0 ? setDialog('signout') : store.clearLocal().then(signOut).then(onSignedOut))}>Sign out</button>

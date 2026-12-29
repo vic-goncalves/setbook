@@ -58,6 +58,10 @@ Open https://vic-goncalves.github.io/setbook/ in Safari, tap Share, then **Add t
 - Keeps the screen awake during a workout, ticks a haptic when you complete a set (iOS 18+), and the number pad's Return moves weight -> reps -> next set.
 - Swipe a set or weigh-in left to delete it.
 
+### Layout recorder
+
+Settings → Layout recorder is for bars that end up in the wrong place, which iOS does at random. While on, `web/src/recorder.ts` keeps recent viewport and bar positions. It saves them when you tap the flag and then the misplaced bar, or by itself when the numbers look wrong. Recordings are stored in the account through `/v1/chats` with a `[layout] ` title and are hidden from Coach. Share one from Settings to get the JSON (as a .txt file). In it, compare `pointed.clientY` (where the bar was seen) with `pointed.sample.bars` (where the page thought it was), then read `samples` backwards for the event that set it off.
+
 ## Native iPhone app
 
 ```sh

@@ -1,3 +1,4 @@
+import { TITLE_PREFIX } from '../recorder'
 import { useSyncExternalStore } from 'react'
 import { ApiError, api, apiStream, currentUser } from '../api'
 import { localTimeZone, newId } from '../domain/types'
@@ -123,7 +124,8 @@ export interface ChatSummary {
 }
 
 export async function listChats(): Promise<ChatSummary[]> {
-  return (await api<{ chats: ChatSummary[] }>('GET', '/v1/chats')).chats
+  // Layout recordings are stored alongside chats; they're listed in Settings instead.
+  return (await api<{ chats: ChatSummary[] }>('GET', '/v1/chats')).chats.filter((c) => !c.title.startsWith(TITLE_PREFIX))
 }
 
 /** Opens a saved conversation to read or continue. */

@@ -19,6 +19,8 @@ import { Exercises } from './pages/Exercises'
 import { Settings } from './pages/Settings'
 import { Coach } from './pages/Coach'
 import { reloadChat } from './chat/conversation'
+import { startRecorder } from './recorder'
+import { RecorderOverlay } from './ui/recorder'
 
 export function App() {
   const [signedIn, setSignedIn] = useState(() => currentUser() !== null)
@@ -82,6 +84,8 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
   const immersive = section === 'workout' || section === 'templates' || (section === 'history' && route[2] === 'edit')
   const tabs: [string, string, 'dumbbell' | 'calendar' | 'chart' | 'sparkle'][] = [['train', 'Train', 'dumbbell'], ['history', 'History', 'calendar'], ['progress', 'Progress', 'chart'], ['coach', 'Coach', 'sparkle']]
 
+  useEffect(() => startRecorder(setToast), [])
+
   useEffect(() => {
     document.documentElement.classList.toggle('immersive', immersive)
   }, [immersive])
@@ -142,6 +146,7 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
           ))}
         </nav>
       )}
+      <RecorderOverlay />
       {toast && <Toast message={toast} onDone={() => setToast(undefined)} />}
     </>
   )
