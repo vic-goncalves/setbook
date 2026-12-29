@@ -81,9 +81,8 @@ export function Train({ onToast }: { onToast: (m: string) => void }) {
           <div className="train-empty">
             <strong>Save the routines you repeat</strong>
             <span>A template like Push or Legs starts with one tap and shows what you lifted last time.</span>
-            <div className="row" style={{ marginTop: 14, gap: 8 }}>
-              {!active && <button className="pill" onClick={() => start()}><Icon name="play" size={11} /> Empty workout</button>}
-              <a className="pill quiet" href="#/templates/new">Create template</a>
+            <div className="train-empty-actions">
+              <a className="pill" href="#/templates/new">Create template</a>
               <a className="pill quiet" href="#/coach"><Icon name="sparkle" size={14} /> Ask Coach</a>
             </div>
           </div>

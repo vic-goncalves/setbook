@@ -436,6 +436,7 @@ input[switch] { accent-color: var(--done); width: 51px; height: 31px; flex: none
 .train-play:active { transform: scale(0.92); }
 .train-play svg { margin-left: 2px; }
 .train-empty-start { text-align: left; }
+.train-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .train-quick {
   display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 14px 12px 14px 16px; text-align: left;
   border-radius: 20px; background: linear-gradient(135deg, #222226, #17171a 70%); border: 0.5px solid #34343a;
