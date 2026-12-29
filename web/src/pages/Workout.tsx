@@ -200,8 +200,8 @@ function ExerciseBlock({ exercise, count, unit, editing, hold, previous, rejecte
         <span className="reorder-grip" {...hold.grip} aria-hidden="true"><Icon name="grip" size={18} stroke={3.2} /></span>
         <div className="spacer">
           <div style={{ fontWeight: 600, fontSize: 17 }}>{exercise.exerciseName}</div>
-          <div className="small subtle row reorder-extra" style={{ gap: 8, marginTop: 2 }}>
-            <span>{previous ? `Last ${relativeDay(previous.date)}` : 'First time'}</span>
+          <div className="small subtle row reorder-extra" style={{ flexWrap: 'wrap', gap: '4px 8px', marginTop: 2 }}>
+            <span style={{ whiteSpace: 'nowrap' }}>{previous ? `Last ${relativeDay(previous.date)}` : 'First time'}</span>
             {label && exercise.measurement.loadConvention !== 'total' && <span className="badge">{label}</span>}
           </div>
         </div>

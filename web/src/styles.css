@@ -187,7 +187,7 @@ input[type='datetime-local'].input { min-height: 40px; color-scheme: dark; }
 .stat-value { font-size: 22px; font-weight: 600; }
 .metric-big { font-size: 34px; font-weight: 600; letter-spacing: -0.5px; }
 .metric-huge { font-size: 56px; font-weight: 600; letter-spacing: -1.2px; line-height: 1; }
-.badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: var(--raised); font-size: 13px; font-weight: 600; }
+.badge { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; white-space: nowrap; text-align: center; padding: 2px 8px; border-radius: 999px; background: var(--raised); font-size: 13px; font-weight: 600; }
 .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--done); display: inline-block; }
 
 /* Workout */
