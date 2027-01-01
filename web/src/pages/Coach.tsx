@@ -6,6 +6,7 @@ import { useStore, type Snapshot } from '../store'
 import { PageHeader, Sheet } from '../ui/components'
 import { SwipeRow } from '../ui/swipe'
 import { tap } from '../device'
+import { pageScroller } from '../viewport'
 import { Icon } from '../ui/icons'
 
 const WRITE_TOOLS = new Set(['save_template', 'delete_template', 'create_exercise'])
@@ -74,7 +75,7 @@ export function Coach() {
   useEffect(() => {
     // To the true end of the page: the last message then sits just above the composer.
     // Instant, not smooth: a smooth scroll gets cut short when the next update lands.
-    if (!empty) window.scrollTo(0, document.documentElement.scrollHeight)
+    if (!empty) pageScroller().scrollTo(0, pageScroller().scrollHeight)
   }, [empty, chat.messages.length, chat.live, chat.activity, chat.pending, chat.error])
 
   // Grow the text field with its content, up to about five lines.

@@ -35,6 +35,11 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); }
 /* App, not document: long-press shouldn't select labels or show the blue handles. Text
    fields stay selectable. */
 body { min-height: 100dvh; overscroll-behavior-y: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* iOS has lost track of the screen height (see viewport.ts): scroll inside #root, not the page,
+   so fixed bars can't drift. #root mustn't create a stacking context, or layers would reorder. */
+.contained, .contained body { height: 100dvh; min-height: 0; overflow: hidden; }
+.contained #root { height: 100dvh; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; }
+.contained #root:has(.backdrop) { overflow-y: hidden; }
 input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* iOS zooms into any text field under 16px; never let one be smaller. */

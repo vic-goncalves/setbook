@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { api, currentUser } from './api'
 import { isStandalone } from './device'
 import { persist } from './persist'
+import { isContained, pageScroller } from './viewport'
 
 /**
  * Layout recorder: a flight recorder for bars that end up in the wrong place (the tab bar or
@@ -38,8 +39,10 @@ export interface Sample {
   client: number
   /** visualViewport: height, offsetTop, pageTop, scale. */
   vv: [number, number, number, number] | null
+  /** Of whatever scrolls the screen: the page, or #root when `contained` (see viewport.ts). */
   scrollY: number
   scrollH: number
+  contained: boolean
   /** Where a plain `position: fixed; inset: 0` box and 100dvh/svh/lvh come out. */
   fixed: Box
   units: [dvh: number, svh: number, lvh: number]
@@ -99,6 +102,7 @@ let startedAt = 0
 let tallest = 0
 let lastAuto = -Infinity
 let autoSaves = 0
+let reportedNoHeight = false
 let width = 0
 let suspectSince: { problem: string; at: number } | undefined
 let stopSampling: (() => void) | undefined
@@ -135,6 +139,7 @@ const screenName = () => location.hash.replace(/^#\/?/, '').replace(/[0-9a-f]{8}
 
 function measure(why: string): Sample {
   const root = document.documentElement
+  const page = pageScroller()
   const css = getComputedStyle(root)
   const vv = window.visualViewport
   const bars: Sample['bars'] = {}
@@ -146,7 +151,7 @@ function measure(why: string): Sample {
   return {
     t: now(), why, route: screenName(), inner: window.innerHeight, client: root.clientHeight,
     vv: vv ? [round(vv.height), round(vv.offsetTop), round(vv.pageTop), round(vv.scale)] : null,
-    scrollY: round(window.scrollY), scrollH: root.scrollHeight, fixed: box(probe!), units,
+    scrollY: round(page.scrollTop), scrollH: page.scrollHeight, contained: isContained(), fixed: box(probe!), units,
     safe: [css.getPropertyValue('--safe-top').trim(), css.getPropertyValue('--safe-bottom').trim()],
     focus: focused(), bars,
   }
@@ -166,12 +171,16 @@ function sample(why: string): Sample {
   return next
 }
 
+/** Already worked around by viewport.ts, but worth one recording: what set it off is unknown. */
+export const NO_HEIGHT = 'iOS reported no screen height'
+
 /** What looks wrong in the numbers, if anything. Exported for tests. */
 export function problemIn(s: Sample, fullHeight: number): string | undefined {
   if (s.focus || (s.vv && s.vv[3] !== 1)) return undefined // keyboard up or zoomed: bars move on purpose
   const { tabbar, rest } = s.bars
   if (tabbar && Math.abs(tabbar[1] - s.inner) > 2) return `Tab bar ${Math.round(s.inner - tabbar[1])}px off the bottom`
   if (rest && (s.inner - rest[1] > 80 || rest[1] > s.inner + 2)) return `Rest bar ${Math.round(s.inner - rest[1])}px off the bottom`
+  if (s.vv && s.vv[0] < 1) return NO_HEIGHT
   if (s.vv && s.vv[1] > 2) return `Screen shifted by ${Math.round(s.vv[1])}px`
   if (fullHeight - s.inner > 2) return `Screen ${Math.round(fullHeight - s.inner)}px short`
   return undefined
@@ -186,11 +195,12 @@ function watch(s: Sample) {
   }
   if (!s.focus) tallest = Math.max(tallest, s.inner)
   const problem = problemIn(s, isStandalone ? tallest : s.inner)
-  if (!problem) return void (suspectSince = undefined)
+  if (!problem || (problem === NO_HEIGHT && reportedNoHeight)) return void (suspectSince = undefined)
   suspectSince ??= { problem, at: s.t }
   if (s.t - suspectSince.at < 1000 || state.pointing || s.t - lastAuto < AUTO_GAP || autoSaves >= MAX_AUTO) return
   lastAuto = s.t
   autoSaves++
+  if (problem === NO_HEIGHT) reportedNoHeight = true
   save('auto', problem, s.t, null)
 }
 

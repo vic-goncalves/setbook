@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { pageScroller } from './viewport'
 
 /** Hash routing (#/history/ID), so GitHub Pages never has to resolve deep links. */
 export function useRoute(): string[] {
@@ -7,7 +8,7 @@ export function useRoute(): string[] {
   useEffect(() => {
     const onChange = () => {
       setRoute(read())
-      window.scrollTo(0, 0)
+      pageScroller().scrollTo(0, 0)
     }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)

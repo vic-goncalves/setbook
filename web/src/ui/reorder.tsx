@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { tap } from '../device'
+import { pageScroller } from '../viewport'
 
 /**
  * Press and hold an item's head to reorder the list, like Notion's sidebar: the whole list
@@ -102,9 +103,10 @@ export function Reorderable<T>({ items, keyOf, onReorder, arranging = false, onD
     // Collapsing moved the held head; scroll so it sits back under the finger. Where the page
     // can't scroll that far, it still moves with the finger from wherever it is, never jumps.
     const center = tops[drag.from]! + heights[drag.from]! / 2
-    const before = window.scrollY
-    window.scrollBy(0, center - drag.startY)
-    const scrolled = window.scrollY - before
+    const page = pageScroller()
+    const before = page.scrollTop
+    page.scrollBy(0, center - drag.startY)
+    const scrolled = page.scrollTop - before
     setDrag({ ...drag, tops: tops.map((t) => t - scrolled), heights, gap })
   }, [drag, items.length])
 

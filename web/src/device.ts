@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { pageScroller } from './viewport'
+
 /**
  * Device niceties for the installed web app. Everything here fails silently: none of it may
  * ever block logging.
@@ -211,7 +213,9 @@ export function keepFieldInView(el: HTMLElement) {
     last = vv.height
     if (stable < 2) return void setTimeout(check, 60)
     const y = el.getBoundingClientRect().top - vv.offsetTop
-    if (y + el.offsetHeight > vv.height * 0.6) window.scrollBy({ top: y - vv.height * 0.35, behavior: 'smooth' })
+    // iOS can report no height at all (see viewport.ts); the keyboard leaves about half the screen.
+    const height = vv.height || window.innerHeight / 2
+    if (y + el.offsetHeight > height * 0.6) pageScroller().scrollBy({ top: y - height * 0.35, behavior: 'smooth' })
   }
   setTimeout(check, 60)
 }

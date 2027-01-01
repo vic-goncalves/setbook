@@ -21,6 +21,7 @@ import { Coach } from './pages/Coach'
 import { reloadChat } from './chat/conversation'
 import { startRecorder } from './recorder'
 import { RecorderOverlay } from './ui/recorder'
+import { pageScroller } from './viewport'
 
 export function App() {
   const [signedIn, setSignedIn] = useState(() => currentUser() !== null)
@@ -93,7 +94,7 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
   // Development only: ?scroll=<px> scrolls once data is shown, for screenshots of scrolled states.
   useEffect(() => {
     const y = DEV_AUTH ? Number(new URLSearchParams(location.search).get('scroll')) : 0
-    if (y && data.status === 'ready') setTimeout(() => window.scrollTo(0, y), 400)
+    if (y && data.status === 'ready') setTimeout(() => pageScroller().scrollTo(0, y), 400)
   }, [data.status])
 
   let page
